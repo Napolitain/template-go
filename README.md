@@ -9,6 +9,7 @@ Minimal Go template with hooks via [prek](https://prek.j178.dev).
 ```
 cmd/template-go/   main package (one dir per binary, keep it thin)
 internal/          private packages
+tools/seccomp/     optional libseccomp filter generator
 tools/check/       quality gates run by the hooks (coverage, deadcode, mutation)
 ```
 
@@ -24,6 +25,37 @@ prek run -a --hook-stage pre-push    # pre-push hooks
 - pre-push: `golangci-lint run --fix`, `gofumpt -extra -w`, `go vet`, `deadcode -test`, `go test -race` with coverage gate
 
 `gofumpt`, `deadcode` and `gremlins` are pinned in `go.mod` as `tool` dependencies (`go tool ...`); `golangci-lint` must be on `PATH`.
+
+## Linux permissions
+
+The greeting CLI uses inherited stdout. By default it asks Landlock to deny new
+file access, program execution and supported network operations. Seccomp is
+opt-in.
+
+The Go runtime starts threads before main. Landlock needs ABI 8 to restrict them
+together. Older kernels skip this layer. Edit
+[the policy](internal/security/permissions_linux.go) or set `useLandlock` to
+`false`. Both build modes run without cgo.
+
+Missing kernel support leaves the program running. Set
+`TEMPLATE_SECURITY_DIAGNOSTICS=1` for status on stderr. Review
+[remaining access](docs/security.html#permissions) and update the permission tests
+as features change.
+
+```sh
+CGO_ENABLED=0 go build -o bin/template-go ./cmd/template-go
+TEMPLATE_SECURITY_DIAGNOSTICS=1 bin/template-go
+```
+
+The optional filter is checked in for Linux amd64 and arm64. To change it, edit
+[the syscall list](tools/seccomp/main.go) and run
+`go generate ./internal/security` on either architecture with cgo, a C compiler
+and libseccomp development files. Review the generated diff.
+
+```sh
+# Optional seccomp build
+CGO_ENABLED=0 go build -tags seccomp -o bin/filtered ./cmd/template-go
+```
 
 ## Optional Nix shell
 

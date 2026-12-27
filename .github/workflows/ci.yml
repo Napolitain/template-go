@@ -26,3 +26,18 @@ jobs:
             # Includes go test -race with the coverage gate.
             - name: Hooks (pre-push)
               run: prek run --show-diff-on-failure --all-files --hook-stage pre-push
+
+            - name: Test Linux startup without cgo
+              env:
+                  CGO_ENABLED: "0"
+              run: |
+                  go build ./...
+                  go test ./internal/security
+                  go build -tags seccomp ./...
+                  go test -tags seccomp ./internal/security
+
+            - name: Exercise optional filter regeneration
+              run: |
+                  sudo apt-get update && sudo apt-get install -y libseccomp-dev
+                  go generate ./internal/security
+                  CGO_ENABLED=0 go test -tags seccomp ./internal/security
